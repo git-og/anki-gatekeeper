@@ -176,7 +176,7 @@ object AnkiRepository {
         }
     }
 
-    fun submitAnswer(context: Context, noteId: Long, cardOrd: Int, ease: Int, timeTakenMs: Long) {
+    fun submitAnswer(context: Context, noteId: Long, cardOrd: Int, ease: Int, timeTakenMs: Long): Boolean {
         Log.d(TAG, "submitAnswer: noteId=$noteId cardOrd=$cardOrd ease=$ease time=${timeTakenMs}ms")
         val values = ContentValues().apply {
             put(FlashCardsContract.ReviewInfo.NOTE_ID, noteId)
@@ -185,11 +185,13 @@ object AnkiRepository {
             put(FlashCardsContract.ReviewInfo.TIME_TAKEN, timeTakenMs)
         }
 
-        try {
+        return try {
             val rows = context.contentResolver.update(FlashCardsContract.ReviewInfo.CONTENT_URI, values, null, null)
             Log.d(TAG, "submitAnswer: updated $rows row(s)")
+            rows == 1
         } catch (e: Exception) {
             Log.e(TAG, "submitAnswer: exception", e)
+            false
         }
     }
 }

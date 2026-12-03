@@ -45,8 +45,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             AnkiGatekeeperTheme {
-                LaunchedEffect(Unit) {
-                    vm.events.collect { finish() }
+                LaunchedEffect(vm.sessionEnded.value) {
+                    if (vm.sessionEnded.value) finish()
                 }
                 when {
                     !overlayGranted.value ->
@@ -60,6 +60,10 @@ class MainActivity : ComponentActivity() {
                     !vm.deckSelected.value || vm.showSettings.value || vm.noDueMode.value ->
                         DeckPickerScreen(
                             state = vm.deckPickerState.value,
+                            singleCard = vm.singleCard.value,
+                            onSingleCardChange = vm::setSingleCard,
+                            mediaFolder = vm.mediaFolder.value,
+                            onMediaFolderChange = vm::setMediaFolder,
                             onRequestPermission = {
                                 requestAnkiPermission.launch(AnkiRepository.ANKI_PERMISSION)
                             },
@@ -74,6 +78,7 @@ class MainActivity : ComponentActivity() {
                     else ->
                         AnkiCardScreen(
                             state = vm.cardScreenState.value,
+                            mediaFolder = vm.mediaFolder.value,
                             onRequestPermission = {
                                 requestAnkiPermission.launch(AnkiRepository.ANKI_PERMISSION)
                             },
@@ -100,6 +105,7 @@ class MainActivity : ComponentActivity() {
             startForegroundService(Intent(this, ScreenUnlockService::class.java))
         }
 
+        if (vm.sessionEnded.value) return
         val cardState = vm.cardScreenState.value
         val shouldLock = !vm.hasAnsweredCard.value && (
             vm.isMidSession() ||

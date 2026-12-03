@@ -11,6 +11,7 @@ sealed class CardScreenState {
     object AnkiNotInstalled : CardScreenState()
     object PermissionDenied : CardScreenState()
     object Error : CardScreenState()
+    object Submitting : CardScreenState()
     data class ShowingFront(val card: CardInfo, val startTime: Long) : CardScreenState()
-    data class ShowingBack(val card: CardInfo, val startTime: Long) : CardScreenState()
+    data class ShowingBack(val card: CardInfo, val startTime: Long, val saveFailed: Boolean = false) : CardScreenState()
 }

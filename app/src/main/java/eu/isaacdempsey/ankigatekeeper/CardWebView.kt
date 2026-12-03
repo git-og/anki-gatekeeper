@@ -11,29 +11,19 @@ import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.webkit.WebViewAssetLoader
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import java.io.File
-import java.io.IOException
 
-private val SOUND_REGEX = Regex("""\[sound:([^\]]+)\]""")
-private val VIDEO_EXT = Regex(""".*\.(mp4|mov|avi|mkv|webm)$""", RegexOption.IGNORE_CASE)
-
-private val mediaDir: String
-    get() = "${Environment.getExternalStorageDirectory().absolutePath}/AnkiDroid/collection.media"
-
-private fun preprocessHtml(html: String, autoPlayFirst: Boolean = false): String {
-    var isFirst = true
-    return SOUND_REGEX.replace(html) { m ->
-        val name = m.groupValues[1]
-        if (VIDEO_EXT.matches(name)) {
-            "<video src=\"$name\" controls style=\"max-width:100%\"></video>"
-        } else {
-            val autoplay = if (autoPlayFirst && isFirst) " autoplay" else ""
-            isFirst = false
-            "<audio src=\"$name\" controls$autoplay></audio>"
-        }
-    }
-}
+internal val defaultMediaFolder: File
+    get() = File(Environment.getExternalStorageDirectory(), "AnkiDroid/collection.media")
 
 private fun wrapHtml(body: String, css: String, isDarkMode: Boolean): String {
     val bodyClass = if (isDarkMode) "card night_mode" else "card"
@@ -49,62 +39,52 @@ body.night_mode{background-color:#1a1a1a;color:#e8e8e8}
 </head><body class="$bodyClass">$body</body></html>"""
 }
 
-private fun guessMime(name: String): String = when (name.substringAfterLast('.').lowercase()) {
-    "jpg", "jpeg" -> "image/jpeg"
-    "png"         -> "image/png"
-    "gif"         -> "image/gif"
-    "webp"        -> "image/webp"
-    "svg"         -> "image/svg+xml"
-    "mp3"         -> "audio/mpeg"
-    "ogg"         -> "audio/ogg"
-    "wav"         -> "audio/wav"
-    "mp4"         -> "video/mp4"
-    "webm"        -> "video/webm"
-    else          -> "application/octet-stream"
-}
+private const val MEDIA_HOST = "appassets.androidplatform.net"
+private const val MEDIA_PATH = "/media/"
 
 @Composable
-fun CardWebView(html: String, css: String, autoPlay: Boolean = false, modifier: Modifier = Modifier) {
-    AndroidView(
-        factory = { context ->
-            val assetLoader = WebViewAssetLoader.Builder()
-                .setDomain("appassets.androidplatform.net")
-                .addPathHandler("/media/") { path ->
-                    try {
-                        WebResourceResponse(guessMime(path), null, File(mediaDir, path).inputStream())
-                    } catch (_: IOException) {
-                        null
+fun CardWebView(html: String, css: String, mediaFolder: String, autoPlay: Boolean = false, modifier: Modifier = Modifier) {
+    val dark = (LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    key(html, css, mediaFolder, autoPlay, dark) {
+        var missing by remember { mutableStateOf<String?>(null) }
+        Column(modifier) {
+            AndroidView(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                factory = { context ->
+                    WebView(context).apply {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            settings.isAlgorithmicDarkeningAllowed = true
+                        }
+                        setBackgroundColor(Color.TRANSPARENT)
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+
+                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                                val uri = request.url
+                                if (uri.scheme != "https" || uri.authority != MEDIA_HOST) return null
+                                val path = uri.path.orEmpty()
+                                val name = if (path.startsWith(MEDIA_PATH)) path.removePrefix(MEDIA_PATH) else ""
+                                val range = request.requestHeaders.entries.firstOrNull {
+                                    it.key.equals("Range", ignoreCase = true)
+                                }?.value
+                                val media = openCardMedia(File(mediaFolder), name, range)
+                                if (media.status == 404 && name.isNotEmpty()) view.post { missing = name }
+                                return WebResourceResponse(media.mime, null, media.status, media.reason, media.headers, media.body)
+                            }
+                        }
+                        loadDataWithBaseURL(
+                            "https://$MEDIA_HOST$MEDIA_PATH", wrapHtml(preprocessHtml(html, autoPlay), css, dark),
+                            "text/html", "UTF-8", null,
+                        )
                     }
-                }
-                .build()
-
-            WebView(context).apply {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    settings.isAlgorithmicDarkeningAllowed = true
-                }
-
-                // Transparent background prevents a white flash before the page loads.
-                setBackgroundColor(Color.TRANSPARENT)
-
-                settings.mediaPlaybackRequiresUserGesture = false
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
-                        assetLoader.shouldInterceptRequest(request.url)
-                }
-            }
-        },
-        update = { webView ->
-            val isDarkMode = (webView.context.resources.configuration.uiMode and
-                Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-            webView.loadDataWithBaseURL(
-                "https://appassets.androidplatform.net/media/",
-                wrapHtml(preprocessHtml(html, autoPlay), css, isDarkMode),
-                "text/html",
-                "UTF-8",
-                null,
+                },
+                onRelease = { it.destroy() },
             )
-        },
-        modifier = modifier,
-    )
+            missing?.let { Text("Could not read $it. Check Media folder in review settings.") }
+        }
+    }
 }

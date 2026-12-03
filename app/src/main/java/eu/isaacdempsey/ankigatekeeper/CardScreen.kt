@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun AnkiCardScreen(
     state: CardScreenState,
+    mediaFolder: String,
     onRequestPermission: () -> Unit,
     onRetry: () -> Unit,
     onSettings: () -> Unit,
@@ -48,7 +49,7 @@ fun AnkiCardScreen(
             TopAppBar(
                 title = {},
                 actions = {
-                    IconButton(onClick = onSettings) {
+                    IconButton(onClick = onSettings, enabled = state != CardScreenState.Submitting) {
                         Icon(Icons.Default.Settings, contentDescription = "Settings")
                     }
                 }
@@ -62,7 +63,7 @@ fun AnkiCardScreen(
             contentAlignment = Alignment.Center,
         ) {
             when (state) {
-                is CardScreenState.Loading ->
+                CardScreenState.Loading, CardScreenState.Submitting ->
                     CircularProgressIndicator()
 
                 is CardScreenState.Error ->
@@ -112,6 +113,7 @@ fun AnkiCardScreen(
                     ) {
                         CardWebView(
                             html = state.card.question,
+                            mediaFolder = mediaFolder,
                             css = state.card.css,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                         )
@@ -138,10 +140,14 @@ fun AnkiCardScreen(
                     ) {
                         CardWebView(
                             html = state.card.answer,
+                            mediaFolder = mediaFolder,
                             css = state.card.css,
                             autoPlay = true,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                         )
+                        if (state.saveFailed) {
+                            Text("AnkiDroid could not save your rating. Tap a rating to retry.")
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

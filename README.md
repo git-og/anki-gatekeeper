@@ -7,7 +7,7 @@ An Android app that displays an undismissable Anki flashcard on phone unlock.
 ## Requirements
 
 - Android 8.0+ (API 26)
-- [AnkiDroid](https://f-droid.org/en/packages/com.ichi2.anki/) installed from F-Droid or via direct APK (see [Media / Images](#media--images) below)
+- [AnkiDroid](https://f-droid.org/en/packages/com.ichi2.anki/) with the AnkiDroid API enabled
 
 ## Installation
 
@@ -22,7 +22,7 @@ An Android app that displays an undismissable Anki flashcard on phone unlock.
    - **Deck selection** — pick which AnkiDroid deck to draw cards from (can be changed later via the gear icon)
 6. Done. Lock the screen and unlock to see your first card.
 
-> **Note:** It is better if AnkiDroid is installed from F-Droid or a direct APK (not the Play Store) — see [Media / Images](#media--images) below for why.
+Open the gear icon and enable **Close after one card** to return to your previous app immediately after rating a card. The setting is off by default. For audio and images, see [Media / Images](#media--images).
 
 ### LeechBlock integration
 
@@ -39,8 +39,8 @@ AnkiGatekeeper also runs a minimal HTTP server on `127.0.0.1:8765`. This can be 
 1. A foreground service (`ScreenUnlockService`) listens for `ACTION_USER_PRESENT` (keyguard dismissed).
 2. When the screen unlocks, the service launches `MainActivity`, which fetches the next due card from AnkiDroid via ContentProvider.
 3. The accessibility service (`AnkiGatekeeperAccessibilityService`) monitors window changes and brings the app back to the foreground if the user tries to navigate away.
-4. You answer the card — Again / Hard / Good / Easy — the rating is submitted to AnkiDroid's scheduler and the lock is released, returning you to whatever was on screen before.
-5. After answering the first card the lock is released for the rest of the session, and an Exit button appears so you can leave at any time.
+4. Tap Again, Hard, Good, or Easy. When AnkiDroid accepts the rating, Gatekeeper releases the lock. A failed submission leaves the answer on screen for another attempt.
+5. With **Close after one card** enabled, the gate closes immediately. With it disabled, review continues and an Exit button appears.
 6. If no cards are due, the gate is skipped instantly.
 
 ## Architecture
@@ -53,7 +53,7 @@ AnkiGatekeeper also runs a minimal HTTP server on `127.0.0.1:8765`. This can be 
 | `ScreenUnlockService.kt`                | Foreground service; 1×1 invisible overlay window (BAL bypass) + unlock broadcast receiver + LeechBlock HTTP server |
 | `GatekeeperServer.kt`                   | Minimal raw-socket HTTP server on `127.0.0.1:8765`; serves the holding page and fires the card gate intent         |
 | `AnkiGatekeeperAccessibilityService.kt` | Monitors window changes and returns the app to the foreground                                                      |
-| `CardWebView.kt`                        | Renders card HTML via WebView with local media served through `WebViewAssetLoader`; supports dark mode              |
+| `CardWebView.kt`                        | Renders card HTML via WebView with local media served through a WebView request handler; supports dark mode              |
 
 ### Why the invisible overlay window?
 
@@ -75,14 +75,8 @@ Permission required: `com.ichi2.anki.permission.READ_WRITE_DATABASE`
 
 ## Media / Images
 
-Card images and audio are loaded from AnkiDroid's media folder. Due to Android scoped storage restrictions, this folder is only accessible to other apps when AnkiDroid itself has full storage access.
+AnkiDroid supplies rendered cards and sound filenames through its review API. Gatekeeper reads the matching files from shared storage. By default it uses `/storage/emulated/0/AnkiDroid/collection.media`. Give Gatekeeper storage access during setup.
 
-**AnkiDroid installed from the Play Store does not have full storage access** — it stores media in `/storage/emulated/0/Android/data/com.ichi2.anki/files/AnkiDroid/collection.media/`, which is private to AnkiDroid and cannot be read by this app.
+If a clip is missing, verify it plays in AnkiDroid and that media sync is complete. Open the gear icon, tap **Media folder**, and enter the full Android path to the folder containing those files. For an AnkiDroid collection in private storage (such as `Android/data/com.ichi2.anki`), copy the contents of a synced desktop Anki profile's `collection.media` folder to a shared folder on the phone, for example `/storage/emulated/0/Documents/AnkiMedia`, and select that path. Refresh the copy when you add media. The deck and ratings still come from AnkiDroid.
 
-To make media work, install AnkiDroid from **F-Droid** or via a **direct APK install** (e.g. from the AnkiDroid GitHub releases page). These builds have full storage access and store media at:
-
-```
-/storage/emulated/0/AnkiDroid/collection.media/
-```
-
-which this AnkiGatekeeper can read. See [AnkiDroid: Full Storage Access](https://github.com/ankidroid/Anki-Android/wiki/Full-Storage-Access) for details.
+Gatekeeper supports Anki `[sound:filename]` tags and relative HTML audio, video, and image sources. Playback depends on the codecs supported by the phone's Android WebView.

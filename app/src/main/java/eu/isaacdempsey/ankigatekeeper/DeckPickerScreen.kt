@@ -3,7 +3,19 @@ package eu.isaacdempsey.ankigatekeeper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import java.io.File
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,16 +44,27 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun DeckPickerScreen(
     state: DeckPickerState,
+    singleCard: Boolean,
+    onSingleCardChange: (Boolean) -> Unit,
+    mediaFolder: String,
+    onMediaFolderChange: (String) -> Unit,
     onRequestPermission: () -> Unit,
     onRetry: () -> Unit,
     onCancel: (() -> Unit)?,
     onSelect: (Long) -> Unit,
 ) {
+    var editFolder by rememberSaveable { mutableStateOf(false) }
+    if (editFolder) {
+        MediaFolderDialog(mediaFolder, { editFolder = false }) { path ->
+            onMediaFolderChange(path)
+            editFolder = false
+        }
+    }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Choose Study Deck") },
+                title = { Text("Review settings") },
                 actions = {
                     if (onCancel != null) {
                         IconButton(onClick = onCancel) {
@@ -58,6 +81,15 @@ fun DeckPickerScreen(
                 .padding(padding)
                 .padding(horizontal = 24.dp, vertical = 8.dp),
         ) {
+            Row(
+                Modifier.fillMaxWidth().toggleable(singleCard, role = Role.Switch, onValueChange = onSingleCardChange)
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Close after one card", Modifier.weight(1f))
+                Switch(checked = singleCard, onCheckedChange = null)
+            }
+            TextButton(onClick = { editFolder = true }) { Text("Media folder") }
             Text(
                 "Cards will be drawn from this deck on each unlock.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -130,4 +162,38 @@ fun DeckPickerScreen(
             }
         }
     }
+}
+
+@Composable
+private fun MediaFolderDialog(current: String, onClose: () -> Unit, onSave: (String) -> Unit) {
+    var path by rememberSaveable { mutableStateOf(current) }
+    var invalid by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Card media folder") },
+        text = {
+            Column {
+                Text("Enter the full path to collection.media or a shared copy of its files.")
+                OutlinedTextField(
+                    value = path,
+                    onValueChange = { path = it; invalid = false },
+                    label = { Text("Folder path") },
+                    singleLine = true,
+                    isError = invalid,
+                )
+                if (invalid) Text("This folder could not be read. Check the path and storage access.")
+                TextButton(onClick = { path = defaultMediaFolder.path; invalid = false }) {
+                    Text("Use default folder")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val folder = File(path.trim())
+                if (folder.isAbsolute && folder.isDirectory && folder.canRead()) onSave(folder.path)
+                else invalid = true
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
 }

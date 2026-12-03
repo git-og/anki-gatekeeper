@@ -9,9 +9,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -25,15 +22,26 @@ class MainViewModel(
     val noDueMode      = mutableStateOf(savedStateHandle.get<Boolean>(KEY_NO_DUE_MODE)   ?: false)
     val showSettings   = mutableStateOf(savedStateHandle.get<Boolean>(KEY_SHOW_SETTINGS)  ?: false)
 
-    // Transient — re-derived on recreation from SharedPreferences / re-fetched
+    // Transient state is restored from preferences or fetched again.
     val deckSelected     = mutableStateOf(hasDeckSelection())
     val cardScreenState  = mutableStateOf<CardScreenState>(CardScreenState.Loading)
     val deckPickerState  = mutableStateOf<DeckPickerState>(DeckPickerState.Loading)
 
-    // One-shot event: Activity observes this to call finish()
-    private val _events = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val events: SharedFlow<Unit> = _events.asSharedFlow()
+    val singleCard = mutableStateOf(prefs().getBoolean("single_card", false))
+    val mediaFolder = mutableStateOf(prefs().getString("media_folder", null) ?: defaultMediaFolder.path)
+    val sessionEnded = mutableStateOf(savedStateHandle.get<Boolean>("ended") ?: false)
 
+    fun setSingleCard(enabled: Boolean) {
+        singleCard.value = enabled
+        prefs().edit().putBoolean("single_card", enabled).apply()
+    }
+
+    fun setMediaFolder(path: String) {
+        mediaFolder.value = path
+        prefs().edit().putString("media_folder", path).apply()
+    }
+
+    private var answerJob: Job? = null
     private var decksJob: Job? = null
     private var fetchJob: Job? = null
 
@@ -51,7 +59,9 @@ class MainViewModel(
     fun fetchCard() {
         fetchJob?.cancel()
         cardScreenState.value = CardScreenState.Loading
+        val pendingAnswer = answerJob
         fetchJob = viewModelScope.launch(Dispatchers.IO) {
+            pendingAnswer?.join()
             val result = AnkiRepository.fetchDueCard(getApplication(), getSavedDeckId())
             withContext(Dispatchers.Main) {
                 cardScreenState.value = when (result) {
@@ -82,29 +92,39 @@ class MainViewModel(
 
     fun onAnswer(ease: Int) {
         val s = cardScreenState.value
-        if (s is CardScreenState.ShowingBack) {
-            val elapsed = SystemClock.elapsedRealtime() - s.startTime
-            viewModelScope.launch(Dispatchers.IO) {
+        if (s !is CardScreenState.ShowingBack || ease !in 1..4) return
+        val elapsed = SystemClock.elapsedRealtime() - s.startTime
+        cardScreenState.value = CardScreenState.Submitting
+        answerJob = viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
                 AnkiRepository.submitAnswer(getApplication(), s.card.noteId, s.card.cardOrd, ease, elapsed)
-                withContext(Dispatchers.Main) { onCardAnswered() }
+            }
+            // An unlock may have started a fresh session while AnkiDroid was writing.
+            if (cardScreenState.value != CardScreenState.Submitting) return@launch
+            if (!saved) {
+                cardScreenState.value = s.copy(saveFailed = true)
+                return@launch
+            }
+            setHasAnsweredCard(true)
+            if (singleCard.value) {
+                endSession()
+            } else {
+                applyLock(false)
+                fetchCard()
             }
         }
     }
 
-    fun onCardAnswered() {
-        setHasAnsweredCard(true)
-        applyLock(false)
-        cardScreenState.value = CardScreenState.Loading
-        fetchCard()
-    }
-
     fun endSession() {
         applyLock(false)
-        _events.tryEmit(Unit)
+        sessionEnded.value = true
+        savedStateHandle["ended"] = true
     }
 
     fun startNewSession() {
         fetchJob?.cancel()
+        sessionEnded.value = false
+        savedStateHandle["ended"] = false
         setHasAnsweredCard(false)
         setNoDueMode(false)
         setShowSettings(false)
@@ -121,6 +141,7 @@ class MainViewModel(
     }
 
     fun openSettings() {
+        if (cardScreenState.value == CardScreenState.Submitting) return
         setShowSettings(true)
         cardScreenState.value = CardScreenState.Loading
         loadDecks()
@@ -143,7 +164,9 @@ class MainViewModel(
     }
 
     fun onAnkiPermissionDenied() {
-        onCardAnswered()
+        applyLock(false)
+        if (!deckSelected.value || showSettings.value) setAnkiPermissionNeeded()
+        else cardScreenState.value = CardScreenState.PermissionDenied
     }
 
     fun setAnkiPermissionNeeded() {
