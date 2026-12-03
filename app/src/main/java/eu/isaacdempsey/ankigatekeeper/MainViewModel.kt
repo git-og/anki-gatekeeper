@@ -2,7 +2,10 @@ package eu.isaacdempsey.ankigatekeeper
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.os.SystemClock
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -39,6 +42,31 @@ class MainViewModel(
     fun setMediaFolder(path: String) {
         mediaFolder.value = path
         prefs().edit().putString("media_folder", path).apply()
+    }
+
+    val importingAudio = mutableStateOf(false)
+    val importMessage = mutableStateOf<String?>(null)
+
+    fun importAudio(uri: Uri) {
+        if (importingAudio.value) return
+        importingAudio.value = true
+        importMessage.value = "Importing recordings…"
+        viewModelScope.launch {
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    val app = getApplication<Application>()
+                    val input = app.contentResolver.openInputStream(uri) ?: throw IOException("Could not open the package.")
+                    input.use { importDeckAudio(it, app.cacheDir, importedAudioFolder(app)) }
+                }
+                importMessage.value = "Imported $count recordings."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                importMessage.value = "Could not import deck audio. ${e.localizedMessage ?: "Choose an Anki .apkg with media included."}"
+            } finally {
+                importingAudio.value = false
+            }
+        }
     }
 
     private var answerJob: Job? = null

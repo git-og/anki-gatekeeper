@@ -11,7 +11,7 @@ class AnkiGatekeeperAccessibilityService : AccessibilityService() {
         if (!isLocked) return
 
         val pkg = event.packageName?.toString() ?: return
-        if (pkg == packageName) return
+        if (pkg == packageName || pkg == pickerPackage) return
         // Ignore system UI (notification shade, recents overlay, status bar)
         if (pkg.contains("systemui", ignoreCase = true)) return
         // Ignore bare Android system dialogs
@@ -27,6 +27,7 @@ class AnkiGatekeeperAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     companion object {
+        @Volatile var pickerPackage: String? = null
         @Volatile var isLocked: Boolean = false
     }
 }

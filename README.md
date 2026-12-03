@@ -80,3 +80,9 @@ AnkiDroid supplies rendered cards and sound filenames through its review API. Ga
 If a clip is missing, verify it plays in AnkiDroid and that media sync is complete. Open the gear icon, tap **Media folder**, and enter the full Android path to the folder containing those files. For an AnkiDroid collection in private storage (such as `Android/data/com.ichi2.anki`), copy the contents of a synced desktop Anki profile's `collection.media` folder to a shared folder on the phone, for example `/storage/emulated/0/Documents/AnkiMedia`, and select that path. Refresh the copy when you add media. The deck and ratings still come from AnkiDroid.
 
 Gatekeeper supports Anki `[sound:filename]` tags and relative HTML audio, video, and image sources. Playback depends on the codecs supported by the phone's Android WebView.
+
+### Import deck audio
+
+In desktop Anki or AnkiDroid, export a deck as an Anki Deck Package (`.apkg`) with media included. Transfer the package to your phone. Open Gatekeeper’s gear icon, tap **Import deck audio**, and select the package from Downloads. The confirmation shows how many recordings were imported. You can import additional decks or repeat the import after adding audio.
+
+Gatekeeper looks in the configured media folder first, then in its private imported recordings. Importing audio leaves the cards and review history in AnkiDroid.

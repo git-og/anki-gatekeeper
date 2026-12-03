@@ -48,6 +48,9 @@ fun DeckPickerScreen(
     onSingleCardChange: (Boolean) -> Unit,
     mediaFolder: String,
     onMediaFolderChange: (String) -> Unit,
+    importingAudio: Boolean,
+    importMessage: String?,
+    onImportAudio: () -> Unit,
     onRequestPermission: () -> Unit,
     onRetry: () -> Unit,
     onCancel: (() -> Unit)?,
@@ -89,7 +92,11 @@ fun DeckPickerScreen(
                 Text("Close after one card", Modifier.weight(1f))
                 Switch(checked = singleCard, onCheckedChange = null)
             }
-            TextButton(onClick = { editFolder = true }) { Text("Media folder") }
+            Row {
+                TextButton(onClick = onImportAudio, enabled = !importingAudio) { Text("Import deck audio") }
+                TextButton(onClick = { editFolder = true }) { Text("Media folder") }
+            }
+            importMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Text(
                 "Cards will be drawn from this deck on each unlock.",
                 style = MaterialTheme.typography.bodyMedium,

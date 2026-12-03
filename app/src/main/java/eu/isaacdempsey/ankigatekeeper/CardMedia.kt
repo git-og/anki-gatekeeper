@@ -12,7 +12,7 @@ private val soundTag = Regex("""\[sound:([^\]]+)\]""", RegexOption.IGNORE_CASE)
 private val videoExtensions = setOf("mp4", "mov", "avi", "mkv", "webm")
 private val byteRange = Regex("""bytes=(\d*)-(\d*)""", RegexOption.IGNORE_CASE)
 
-private fun validName(name: String) =
+internal fun validName(name: String) =
     name.isNotEmpty() && name != "." && name != ".." && name.none { it == '/' || it == '\\' || it.isISOControl() }
 
 internal fun preprocessHtml(html: String, autoPlayFirst: Boolean): String {

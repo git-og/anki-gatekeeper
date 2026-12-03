@@ -71,7 +71,10 @@ fun CardWebView(html: String, css: String, mediaFolder: String, autoPlay: Boolea
                                 val range = request.requestHeaders.entries.firstOrNull {
                                     it.key.equals("Range", ignoreCase = true)
                                 }?.value
-                                val media = openCardMedia(File(mediaFolder), name, range)
+                                val shared = openCardMedia(File(mediaFolder), name, range)
+                                val media = if (shared.status == 404) {
+                                    openCardMedia(importedAudioFolder(context), name, range)
+                                } else shared
                                 if (media.status == 404 && name.isNotEmpty()) view.post { missing = name }
                                 return WebResourceResponse(media.mime, null, media.status, media.reason, media.headers, media.body)
                             }
@@ -84,7 +87,7 @@ fun CardWebView(html: String, css: String, mediaFolder: String, autoPlay: Boolea
                 },
                 onRelease = { it.destroy() },
             )
-            missing?.let { Text("Could not read $it. Check Media folder in review settings.") }
+            missing?.let { Text("Could not read $it. Open review settings and choose Import deck audio or Media folder.") }
         }
     }
 }

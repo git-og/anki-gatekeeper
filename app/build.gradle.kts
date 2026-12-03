@@ -19,8 +19,9 @@ android {
         applicationId = "eu.isaacdempsey.ankigatekeeper"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -51,6 +52,11 @@ android {
 }
 
 dependencies {
+    implementation("com.github.luben:zstd-jni:1.5.7-4@aar")
+    implementation("com.google.protobuf:protobuf-javalite:4.29.3")
+    testImplementation("com.github.luben:zstd-jni:1.5.7-4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     implementation(libs.androidx.core.ktx)

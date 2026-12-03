@@ -34,6 +34,19 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results -> mediaGranted.value = results.values.any { it } }
 
+    private val deckDocument = ActivityResultContracts.OpenDocument()
+    private val chooseDeck = registerForActivityResult(deckDocument) { uri ->
+        AnkiGatekeeperAccessibilityService.pickerPackage = null
+        if (uri != null) vm.importAudio(uri)
+    }
+
+    private fun chooseDeckAudio() {
+        val types = arrayOf("*/*")
+        val picker = deckDocument.createIntent(this, types).resolveActivity(packageManager)
+        AnkiGatekeeperAccessibilityService.pickerPackage = picker?.packageName
+        chooseDeck.launch(types)
+    }
+
     private val requestAnkiPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -64,6 +77,9 @@ class MainActivity : ComponentActivity() {
                             onSingleCardChange = vm::setSingleCard,
                             mediaFolder = vm.mediaFolder.value,
                             onMediaFolderChange = vm::setMediaFolder,
+                            importingAudio = vm.importingAudio.value,
+                            importMessage = vm.importMessage.value,
+                            onImportAudio = ::chooseDeckAudio,
                             onRequestPermission = {
                                 requestAnkiPermission.launch(AnkiRepository.ANKI_PERMISSION)
                             },
@@ -96,6 +112,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        AnkiGatekeeperAccessibilityService.pickerPackage = null
         overlayGranted.value       = Settings.canDrawOverlays(this)
         notificationsGranted.value = checkNotificationsGranted()
         mediaGranted.value         = checkMediaGranted()
